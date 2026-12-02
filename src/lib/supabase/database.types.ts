@@ -52,6 +52,7 @@ export type TratamentoOficio =
   | "Ilustríssima Senhora";
 
 export type GeneroVereador = "Vereador" | "Vereadora";
+export type SituacaoPagamentoLocacao = "em_aberto" | "pago" | "cancelada";
 
 export type StatusRequerimentoInterno = "pendente" | "analise" | "deferido" | "indeferido";
 
@@ -575,6 +576,7 @@ export interface Database {
           hora_devolucao: string | null;
           local_devolucao: string | null;
           observacoes: string | null;
+          situacao_pagamento: SituacaoPagamentoLocacao;
           criado_por: string | null;
           criado_em: string;
         };

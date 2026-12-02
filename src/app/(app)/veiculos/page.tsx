@@ -7,14 +7,27 @@ import { ExcluirSolicitacaoButton } from "@/components/excluir-solicitacao-butto
 import { MenuAcoes } from "@/components/menu-acoes";
 import { Paginacao } from "@/components/paginacao";
 import { calcularPagina, totalDePaginas } from "@/lib/paginacao";
+import {
+  ROTULO_SITUACAO_PAGAMENTO,
+  SITUACOES_PAGAMENTO,
+  lerSituacaoPagamento,
+} from "@/lib/veiculos-locacao/situacao-pagamento";
 import { excluirLocacao } from "./actions";
+import { SituacaoPagamentoSelect } from "./situacao-pagamento-select";
 
 export default async function VeiculosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ano?: string; solicitante?: string; pagina?: string; error?: string }>;
+  searchParams: Promise<{
+    ano?: string;
+    solicitante?: string;
+    situacao?: string;
+    pagina?: string;
+    error?: string;
+  }>;
 }) {
-  const { ano, solicitante, pagina: paginaStr, error: errorMsg } = await searchParams;
+  const { ano, solicitante, situacao: situacaoStr, pagina: paginaStr, error: errorMsg } = await searchParams;
+  const situacao = lerSituacaoPagamento(situacaoStr);
   const usuario = await getCurrentUsuario();
   const podeGerenciar =
     usuario?.papel === "admin" ||
@@ -27,7 +40,7 @@ export default async function VeiculosPage({
   let query = supabase
     .from("veiculos_locacao_solicitacoes")
     .select(
-      "id, numero, ano, data_pedido, solicitante_nome, condutor_nome, veiculo_descricao, valor_total, locadora",
+      "id, numero, ano, data_pedido, solicitante_nome, condutor_nome, veiculo_descricao, valor_total, locadora, situacao_pagamento",
       { count: "exact" },
     )
     .order("ano", { ascending: false })
@@ -36,6 +49,7 @@ export default async function VeiculosPage({
 
   if (ano) query = query.eq("ano", Number(ano));
   if (solicitante) query = query.ilike("solicitante_nome", `%${solicitante}%`);
+  if (situacao) query = query.eq("situacao_pagamento", situacao);
 
   const { data: locacoes, error, count } = await query;
 
@@ -48,14 +62,24 @@ export default async function VeiculosPage({
   const paramsBase = new URLSearchParams({
     ...(ano ? { ano } : {}),
     ...(solicitante ? { solicitante } : {}),
+    ...(situacao ? { situacao } : {}),
   });
 
-  // Soma de todo o filtro (não só da página atual) — consulta separada, só a coluna de valor.
-  let queryTotal = supabase.from("veiculos_locacao_solicitacoes").select("valor_total");
+  // Soma de todo o filtro (não só da página atual) — consulta separada, só
+  // as colunas de valor e de situação. Cancelada não conta no total (a
+  // autorização não será paga), mas aparece no resumo por situação.
+  let queryTotal = supabase
+    .from("veiculos_locacao_solicitacoes")
+    .select("valor_total, situacao_pagamento");
   if (ano) queryTotal = queryTotal.eq("ano", Number(ano));
   if (solicitante) queryTotal = queryTotal.ilike("solicitante_nome", `%${solicitante}%`);
+  if (situacao) queryTotal = queryTotal.eq("situacao_pagamento", situacao);
   const { data: todosDoFiltro } = await queryTotal;
-  const total = (todosDoFiltro ?? []).reduce((acc, l) => acc + Number(l.valor_total), 0);
+  const porSituacao = { em_aberto: 0, pago: 0, cancelada: 0 };
+  for (const l of todosDoFiltro ?? []) {
+    porSituacao[l.situacao_pagamento] += Number(l.valor_total);
+  }
+  const total = porSituacao.em_aberto + porSituacao.pago;
 
   return (
     <div>
@@ -103,6 +127,22 @@ export default async function VeiculosPage({
             className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
           />
         </div>
+        <div>
+          <label htmlFor="filtro-situacao" className="block text-xs font-medium text-slate-500">Pagamento</label>
+          <select
+            id="filtro-situacao"
+            name="situacao"
+            defaultValue={situacao ?? ""}
+            className="mt-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Todos</option>
+            {SITUACOES_PAGAMENTO.map((s) => (
+              <option key={s} value={s}>
+                {ROTULO_SITUACAO_PAGAMENTO[s]}
+              </option>
+            ))}
+          </select>
+        </div>
         <button
           type="submit"
           className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -113,14 +153,21 @@ export default async function VeiculosPage({
           href={`/api/veiculos/csv?${new URLSearchParams({
             ...(ano ? { ano } : {}),
             ...(solicitante ? { solicitante } : {}),
+            ...(situacao ? { situacao } : {}),
           }).toString()}`}
           className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >
           Exportar CSV
         </a>
-        <span className="ml-auto text-sm font-medium text-slate-700">
-          Total do filtro: {formatarMoeda(total)}
-        </span>
+        <div className="ml-auto text-right text-sm">
+          <p className="font-medium text-slate-700">
+            Total do filtro (sem canceladas): {formatarMoeda(total)}
+          </p>
+          <p className="text-xs text-slate-500">
+            Em aberto {formatarMoeda(porSituacao.em_aberto)} · Pago {formatarMoeda(porSituacao.pago)} ·
+            Cancelada {formatarMoeda(porSituacao.cancelada)}
+          </p>
+        </div>
       </form>
 
       {error && (
@@ -142,6 +189,7 @@ export default async function VeiculosPage({
               <th className="px-4 py-2 text-left font-medium text-slate-600">Condutor</th>
               <th className="px-4 py-2 text-left font-medium text-slate-600">Veículo</th>
               <th className="px-4 py-2 text-left font-medium text-slate-600">Valor</th>
+              <th className="px-4 py-2 text-left font-medium text-slate-600">Pagamento</th>
               <th className="px-4 py-2 text-left font-medium text-slate-600">Ações</th>
             </tr>
           </thead>
@@ -156,6 +204,13 @@ export default async function VeiculosPage({
                 <td className="px-4 py-2 text-slate-700">{l.condutor_nome}</td>
                 <td className="px-4 py-2 text-slate-700">{l.veiculo_descricao}</td>
                 <td className="px-4 py-2 text-slate-700">{formatarMoeda(l.valor_total)}</td>
+                <td className="px-4 py-2">
+                  <SituacaoPagamentoSelect
+                    id={l.id}
+                    valor={l.situacao_pagamento}
+                    podeEditar={podeGerenciar}
+                  />
+                </td>
                 <td className="px-4 py-2">
                   <MenuAcoes>
                     <DownloadPdfButton
@@ -190,7 +245,7 @@ export default async function VeiculosPage({
             ))}
             {locacoes?.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={8} className="px-4 py-6 text-center text-slate-400">
                   Nenhuma solicitação encontrada.
                 </td>
               </tr>

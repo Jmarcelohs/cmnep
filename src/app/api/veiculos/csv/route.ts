@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  ROTULO_SITUACAO_PAGAMENTO,
+  lerSituacaoPagamento,
+} from "@/lib/veiculos-locacao/situacao-pagamento";
 
 function csvEscape(valor: string) {
   if (/[",\n]/.test(valor)) {
@@ -20,17 +24,19 @@ export async function GET(request: NextRequest) {
 
   const ano = request.nextUrl.searchParams.get("ano");
   const solicitante = request.nextUrl.searchParams.get("solicitante");
+  const situacao = lerSituacaoPagamento(request.nextUrl.searchParams.get("situacao"));
 
   let query = supabase
     .from("veiculos_locacao_solicitacoes")
     .select(
-      "numero, ano, data_pedido, processo, locadora, solicitante_nome, condutor_nome, veiculo_descricao, valor_diaria, qtd_diarias, valor_total, data_retirada, data_devolucao",
+      "numero, ano, data_pedido, processo, locadora, solicitante_nome, condutor_nome, veiculo_descricao, valor_diaria, qtd_diarias, valor_total, data_retirada, data_devolucao, situacao_pagamento",
     )
     .order("ano", { ascending: false })
     .order("numero", { ascending: false });
 
   if (ano) query = query.eq("ano", Number(ano));
   if (solicitante) query = query.ilike("solicitante_nome", `%${solicitante}%`);
+  if (situacao) query = query.eq("situacao_pagamento", situacao);
 
   const { data: locacoes, error } = await query;
 
@@ -52,6 +58,7 @@ export async function GET(request: NextRequest) {
     "Valor total",
     "Data retirada",
     "Data devolução",
+    "Situação do pagamento",
   ];
 
   const linhas = (locacoes ?? []).map((l) =>
@@ -69,6 +76,7 @@ export async function GET(request: NextRequest) {
       String(l.valor_total),
       l.data_retirada,
       l.data_devolucao,
+      ROTULO_SITUACAO_PAGAMENTO[l.situacao_pagamento],
     ]
       .map((campo) => csvEscape(String(campo ?? "")))
       .join(","),

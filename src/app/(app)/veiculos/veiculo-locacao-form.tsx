@@ -3,6 +3,11 @@
 import { useMemo, useState } from "react";
 import { mensagemSolicitacaoVeiculo } from "@/lib/veiculos-locacao/documento";
 import { formatarValorDigitado } from "@/lib/reembolso/mascaras";
+import {
+  ROTULO_SITUACAO_PAGAMENTO,
+  SITUACOES_PAGAMENTO,
+} from "@/lib/veiculos-locacao/situacao-pagamento";
+import type { SituacaoPagamentoLocacao } from "@/lib/supabase/database.types";
 
 type Pessoa = { id: string; nome: string; matricula: string | null; cargo: string };
 type Item = { id: string; codigo: string; descricao: string; faixa_km: string | null; valor_diaria: number };
@@ -31,6 +36,7 @@ export type ValoresIniciaisVeiculo = {
   hora_devolucao: string;
   local_devolucao: string;
   observacoes: string;
+  situacao_pagamento?: SituacaoPagamentoLocacao;
 };
 
 function SeletorPessoa({
@@ -500,6 +506,24 @@ export function VeiculoLocacaoForm({
           onChange={(e) => setObservacoes(e.target.value)}
           className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
         />
+      </div>
+
+      <div>
+        <label htmlFor="situacao_pagamento" className="block text-sm font-medium text-slate-700">
+          Situação do pagamento à locadora
+        </label>
+        <select
+          id="situacao_pagamento"
+          name="situacao_pagamento"
+          defaultValue={valoresIniciais?.situacao_pagamento ?? "em_aberto"}
+          className="mt-1 w-full max-w-xs rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+        >
+          {SITUACOES_PAGAMENTO.map((s) => (
+            <option key={s} value={s}>
+              {ROTULO_SITUACAO_PAGAMENTO[s]}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">

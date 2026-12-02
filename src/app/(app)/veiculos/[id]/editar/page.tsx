@@ -78,6 +78,7 @@ export default async function EditarLocacaoPage({
           hora_devolucao: locacao.hora_devolucao ?? "",
           local_devolucao: locacao.local_devolucao ?? "",
           observacoes: locacao.observacoes ?? "",
+          situacao_pagamento: locacao.situacao_pagamento,
         }}
       />
     </div>

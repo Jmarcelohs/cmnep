@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUsuario } from "@/lib/auth/get-current-usuario";
 import { proximoNumero } from "@/lib/numeracao";
+import { lerSituacaoPagamento } from "@/lib/veiculos-locacao/situacao-pagamento";
+import type { SituacaoPagamentoLocacao } from "@/lib/supabase/database.types";
 
 async function exigirOrdenadorOuAdmin(redirectPath: string) {
   const usuario = await getCurrentUsuario();
@@ -48,6 +50,7 @@ function lerCampos(formData: FormData) {
   const local_devolucao = String(formData.get("local_devolucao") ?? "").trim() || null;
 
   const observacoes = String(formData.get("observacoes") ?? "").trim() || null;
+  const situacao_pagamento = lerSituacaoPagamento(formData.get("situacao_pagamento")) ?? "em_aberto";
 
   return {
     numeroManual,
@@ -73,6 +76,7 @@ function lerCampos(formData: FormData) {
     hora_devolucao,
     local_devolucao,
     observacoes,
+    situacao_pagamento,
   };
 }
 
@@ -142,6 +146,7 @@ export async function criarLocacao(formData: FormData) {
       hora_devolucao: campos.hora_devolucao,
       local_devolucao: campos.local_devolucao,
       observacoes: campos.observacoes,
+      situacao_pagamento: campos.situacao_pagamento,
       criado_por: usuario!.id,
     })
     .select("id")
@@ -199,6 +204,7 @@ export async function editarLocacao(id: string, formData: FormData) {
       hora_devolucao: campos.hora_devolucao,
       local_devolucao: campos.local_devolucao,
       observacoes: campos.observacoes,
+      situacao_pagamento: campos.situacao_pagamento,
     })
     .eq("id", id);
 
@@ -212,6 +218,36 @@ export async function editarLocacao(id: string, formData: FormData) {
   revalidatePath("/veiculos");
   revalidatePath(`/veiculos/${id}/editar`);
   redirect("/veiculos");
+}
+
+// Troca só a situação do pagamento (em aberto / pago / cancelada), direto
+// pela lista — sem passar pelo formulário completo de edição.
+export async function alterarSituacaoPagamento(
+  id: string,
+  situacao: SituacaoPagamentoLocacao,
+): Promise<{ erro?: string }> {
+  const usuario = await getCurrentUsuario();
+  if (
+    usuario?.papel !== "admin" &&
+    usuario?.papel !== "ordenador_despesa" &&
+    usuario?.papel !== "gestor_diarias"
+  ) {
+    return { erro: "Sem permissão para alterar a situação do pagamento" };
+  }
+
+  const valida = lerSituacaoPagamento(situacao);
+  if (!valida) return { erro: "Situação inválida" };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("veiculos_locacao_solicitacoes")
+    .update({ situacao_pagamento: valida })
+    .eq("id", id);
+
+  if (error) return { erro: error.message };
+
+  revalidatePath("/veiculos");
+  return {};
 }
 
 export async function excluirLocacao(id: string) {
