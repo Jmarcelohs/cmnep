@@ -12,6 +12,7 @@ import {
   marcarEmAnaliseRequerimentoInterno,
   autorizarRequerimentoInterno,
   naoAutorizarRequerimentoInterno,
+  definirDataAutorizacaoRequerimentoInterno,
 } from "../actions";
 import type { StatusRequerimentoInterno, TipoRequerimentoInterno } from "@/lib/supabase/database.types";
 
@@ -24,10 +25,13 @@ const STATUS_LABEL: Record<StatusRequerimentoInterno, string> = {
 
 export default async function DetalheRequerimentoInternoPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ error?: string; salvo?: string }>;
 }) {
   const { id } = await params;
+  const { error: errorMsg, salvo } = await searchParams;
   const supabase = await createClient();
   const usuario = await getCurrentUsuario();
 
@@ -51,6 +55,9 @@ export default async function DetalheRequerimentoInternoPage({
     (usuario?.papel === "ordenador_despesa" || usuario?.papel === "admin") &&
     requerimento.status !== "deferido" &&
     requerimento.status !== "indeferido";
+
+  const podeLancarDataAutorizacao =
+    usuario?.papel === "ordenador_despesa" || usuario?.papel === "admin";
 
   const corpo = corpoRequerimentoInterno({
     tipo: requerimento.tipo,
@@ -102,6 +109,15 @@ export default async function DetalheRequerimentoInternoPage({
         </div>
       </div>
 
+      {errorMsg && (
+        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{errorMsg}</p>
+      )}
+      {salvo && (
+        <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+          Data da autorização salva.
+        </p>
+      )}
+
       <dl className="mt-6 grid grid-cols-1 gap-4 rounded-lg border border-slate-200 bg-white p-4 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-slate-500">Cargo</dt>
@@ -141,6 +157,36 @@ export default async function DetalheRequerimentoInternoPage({
         <p className="text-xs font-semibold uppercase text-slate-500">Corpo do requerimento</p>
         <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{corpo}</p>
       </div>
+
+      {podeLancarDataAutorizacao && (
+        <form
+          action={definirDataAutorizacaoRequerimentoInterno.bind(null, id)}
+          className="mt-6 rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <label htmlFor="data_autorizacao" className="block text-sm font-medium text-slate-700">
+            Data da autorização (impressa no documento)
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <input
+              id="data_autorizacao"
+              name="data_autorizacao"
+              type="date"
+              defaultValue={requerimento.data_autorizacao ?? ""}
+              className="rounded-md border border-slate-300 px-2 py-1.5 text-sm"
+            />
+            <button
+              type="submit"
+              className="rounded-md bg-brand-navy px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-navy-light"
+            >
+              Salvar data
+            </button>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">
+            Em branco, o documento usa a data do requerimento (
+            {formatarData(requerimento.data_requerimento)}).
+          </p>
+        </form>
+      )}
 
       {podeDecidir && (
         <div className="mt-6 flex flex-wrap gap-3">

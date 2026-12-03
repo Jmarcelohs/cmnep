@@ -492,6 +492,7 @@ export interface Database {
           status: StatusRequerimentoInterno;
           decisao: DecisaoRequerimentoInterno | null;
           decisao_data: string | null;
+          data_autorizacao: string | null;
           pessoa_id: string | null;
           nome: string;
           cargo: CargoDeclarado;

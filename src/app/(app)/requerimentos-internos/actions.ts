@@ -213,6 +213,38 @@ export async function naoAutorizarRequerimentoInterno(id: string) {
   revalidatePath("/requerimentos-internos");
 }
 
+// Data da autorização que sai impressa no documento. Só quem decide
+// (admin / ordenador da despesa) lança. Em branco = volta a usar a data do
+// requerimento. Independente da decisao_data, que o sistema grava sozinho.
+export async function definirDataAutorizacaoRequerimentoInterno(id: string, formData: FormData) {
+  const usuario = await getCurrentUsuario();
+  if (usuario?.papel !== "admin" && usuario?.papel !== "ordenador_despesa") {
+    redirect(`/requerimentos-internos/${id}`);
+  }
+
+  const texto = String(formData.get("data_autorizacao") ?? "").trim();
+  // O <input type="date"> aceita perder foco com o ano incompleto e manda
+  // "0002-08-12" — valida o formato completo e um ano plausível.
+  if (texto && !(/^\d{4}-\d{2}-\d{2}$/.test(texto) && Number(texto.slice(0, 4)) >= 2000)) {
+    redirect(
+      `/requerimentos-internos/${id}?error=${encodeURIComponent("Data da autorização inválida — confira o ano preenchido")}`,
+    );
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("requerimentos_internos")
+    .update({ data_autorizacao: texto || null })
+    .eq("id", id);
+
+  if (error) {
+    redirect(`/requerimentos-internos/${id}?error=${encodeURIComponent(error.message)}`);
+  }
+
+  revalidatePath(`/requerimentos-internos/${id}`);
+  redirect(`/requerimentos-internos/${id}?salvo=1`);
+}
+
 export type ResultadoLoteRequerimentoInterno = {
   aplicados: number;
   ignorados: { nome: string; motivo: string }[];
