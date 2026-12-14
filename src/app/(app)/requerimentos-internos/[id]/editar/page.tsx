@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUsuario } from "@/lib/auth/get-current-usuario";
+import { formatarData } from "@/lib/pdf/formato";
 import { editarRequerimentoInterno } from "../../actions";
 import { RequerimentoInternoForm } from "../../requerimento-form";
 import type { CargoDeclarado } from "@/lib/supabase/database.types";
@@ -35,6 +36,13 @@ export default async function EditarRequerimentoInternoPage({
     (requerimento.pessoa_id && minhaPessoa?.id === requerimento.pessoa_id);
   if (!podeEditar) redirect(`/requerimentos-internos/${id}`);
 
+  // Depois de pendente (em análise, autorizado ou não autorizado), só quem
+  // decide edita — o solicitante não muda um pedido já em andamento/decidido.
+  const quemDecide = usuario?.papel === "admin" || usuario?.papel === "ordenador_despesa";
+  if (requerimento.status !== "pendente" && !quemDecide) redirect(`/requerimentos-internos/${id}`);
+
+  const decidido = requerimento.status === "deferido" || requerimento.status === "indeferido";
+
   const [{ data: pessoas }, { data: sensiveis }] = await Promise.all([
     supabase.from("pessoas").select("id, nome, matricula, cargo, categoria").eq("ativo", true).order("nome"),
     supabase.from("pessoas_dados_sensiveis").select("pessoa_id, cpf"),
@@ -53,6 +61,14 @@ export default async function EditarRequerimentoInternoPage({
       <h1 className="text-xl font-semibold text-brand-navy">
         Editar requerimento {requerimento.numero}/{requerimento.ano}
       </h1>
+
+      {decidido && (
+        <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          Este requerimento já foi {requerimento.status === "deferido" ? "autorizado" : "não autorizado"}
+          {requerimento.decisao_data ? ` em ${formatarData(requerimento.decisao_data)}` : ""}. A decisão
+          é mantida; as alterações valem para o requerimento e para o documento impresso.
+        </p>
+      )}
 
       {error && (
         <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>

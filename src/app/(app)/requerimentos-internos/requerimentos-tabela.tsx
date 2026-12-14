@@ -136,7 +136,9 @@ export function RequerimentosTabela({
             {requerimentos.map((r) => {
               const podeGerenciar =
                 podeGerenciarSempre || (r.pessoa_id && minhaPessoaId === r.pessoa_id);
-              const podeEditar = podeGerenciar && r.status === "pendente";
+              // Pendente: quem gerencia (inclusive o solicitante). Em análise ou
+              // já decidido: só quem decide (admin / ordenador da despesa).
+              const podeEditar = r.status === "pendente" ? podeGerenciar : podeGerenciarSempre;
               const podeExcluir = podeGerenciar;
               const podeDecidir =
                 podeGerenciarSempre && r.status !== "deferido" && r.status !== "indeferido";

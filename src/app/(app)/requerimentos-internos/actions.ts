@@ -126,6 +126,26 @@ export async function criarRequerimentoInterno(formData: FormData) {
 }
 
 export async function editarRequerimentoInterno(id: string, formData: FormData) {
+  const usuario = await getCurrentUsuario();
+  if (!usuario) redirect("/login");
+
+  // Fora da situação "pendente" (em análise, autorizado, não autorizado) só
+  // quem decide edita. A tela já esconde o botão; aqui é a barreira de
+  // verdade, porque a ação pode ser chamada sem passar pela tela.
+  const supabaseAtual = await createClient();
+  const { data: atual } = await supabaseAtual
+    .from("requerimentos_internos")
+    .select("status")
+    .eq("id", id)
+    .maybeSingle();
+  if (!atual) redirect("/requerimentos-internos");
+  const quemDecide = usuario.papel === "admin" || usuario.papel === "ordenador_despesa";
+  if (atual.status !== "pendente" && !quemDecide) {
+    redirect(
+      `/requerimentos-internos/${id}?error=${encodeURIComponent("Só quem decide pode editar um requerimento já em análise ou decidido")}`,
+    );
+  }
+
   const campos = lerCampos(formData);
 
   if (campos.cpf && !cpfValido(campos.cpf)) {

@@ -58,6 +58,10 @@ export default async function DetalheRequerimentoInternoPage({
 
   const podeLancarDataAutorizacao =
     usuario?.papel === "ordenador_despesa" || usuario?.papel === "admin";
+  // Pendente: quem pode gerenciar (inclusive o próprio solicitante) edita.
+  // Já em análise ou decidido: só quem decide (admin / ordenador da despesa).
+  const podeEditar =
+    requerimento.status === "pendente" ? podeGerenciar : podeLancarDataAutorizacao;
 
   const corpo = corpoRequerimentoInterno({
     tipo: requerimento.tipo,
@@ -83,7 +87,7 @@ export default async function DetalheRequerimentoInternoPage({
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {podeGerenciar && requerimento.status === "pendente" && (
+          {podeEditar && (
             <Link
               href={`/requerimentos-internos/${id}/editar`}
               className="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
